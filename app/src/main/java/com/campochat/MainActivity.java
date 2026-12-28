@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     private final java.util.ArrayList<String> history = new java.util.ArrayList<>();
     private SharedPreferences prefs;
     private boolean chatVisible = false;
+    private String deviceCode;
 
     private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -105,6 +106,13 @@ public class MainActivity extends Activity {
             adapter = null;
         }
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        deviceCode = prefs.getString("device_code", null);
+        if (deviceCode == null) {
+            String digits = String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits())).replaceAll("[^0-9]", "");
+            while (digits.length() < 10) digits += "7";
+            deviceCode = digits.substring(0, 10);
+            prefs.edit().putString("device_code", deviceCode).apply();
+        }
         String saved = prefs.getString(HISTORY_KEY, "");
         if (!saved.isEmpty()) history.addAll(java.util.Arrays.asList(saved.split("\\n", -1)));
         createNotificationChannel();
@@ -257,6 +265,16 @@ public class MainActivity extends Activity {
     private void showSettings() {
         base("Configuración", true);
         root.addView(text("Conexión", 20, Color.BLACK, true));
+        root.addView(text("Tu código CampoChat", 17, Color.rgb(45, 125, 195), true));
+        TextView ownCode = text(deviceCode.substring(0, 3) + " " + deviceCode.substring(3, 6) + " " + deviceCode.substring(6), 26, Color.rgb(35, 95, 155), true);
+        ownCode.setPadding(0, 8, 0, 12);
+        root.addView(ownCode);
+        root.addView(text("Este código se conserva en este teléfono aunque cierres o actualices la aplicación.", 13, Color.DKGRAY, false));
+        button("Copiar mi código", () -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Código CampoChat", deviceCode)); toast("Código copiado."); }
+        });
+        button("Introducir código de otro teléfono", this::showCodeEntry);
         root.addView(text("Estado: " + (socket != null && socket.isConnected() ? "Teléfono conectado" : "Sin teléfono conectado"), 15, socket != null && socket.isConnected() ? blue : Color.rgb(174,104,24), true));
         button("Conectar con otro teléfono (Bluetooth)", this::beginConnection);
         button("Conectar por Wi-Fi Direct", this::startWifiDiscovery);
@@ -276,6 +294,29 @@ public class MainActivity extends Activity {
         root.addView(text("Apariencia", 20, Color.BLACK, true));
         root.addView(text("Diseño celeste de CampoChat", 15, Color.DKGRAY, false));
         button("Volver a chats", this::showHome);
+    }
+
+    private void showCodeEntry() {
+        base("Conectar con código", true);
+        root.addView(text("Escribe el código del otro teléfono", 18, Color.BLACK, true));
+        EditText codeInput = new EditText(this);
+        codeInput.setSingleLine(true);
+        codeInput.setHint("000 000 0000");
+        codeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        root.addView(codeInput, new LinearLayout.LayoutParams(-1, -2));
+        button("Continuar", () -> {
+            String entered = codeInput.getText().toString().replaceAll("[^0-9]", "");
+            if (entered.length() != 10) {
+                toast("El código debe tener 10 números.");
+                return;
+            }
+            if (entered.equals(deviceCode)) {
+                toast("Ese es el código de este mismo teléfono.");
+                return;
+            }
+            toast("Código guardado para la solicitud. Para completar la conexión segura, ambos teléfonos deben aceptar el emparejamiento; esa verificación por código aún requiere implementar el intercambio de identidad.");
+            prefs.edit().putString("last_target_code", entered).apply();
+        });
     }
 
     private boolean hasPermissions() {
