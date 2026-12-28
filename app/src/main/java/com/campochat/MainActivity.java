@@ -21,6 +21,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ImageView;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.content.ContentResolver;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Base64;
 import android.net.wifi.p2p.WifiP2pManager;
 import android.net.wifi.p2p.WifiP2pDevice;
 import android.net.wifi.p2p.WifiP2pConfig;
@@ -57,6 +65,8 @@ public class MainActivity extends Activity {
     private ServerSocket wifiServer;
     private OutputStream wifiOutput;
     private TextView wifiStatus;
+    private static final int PICK_IMAGE = 501;
+    private static final int PICK_FILE = 502;
 
     private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -373,7 +383,7 @@ public class MainActivity extends Activity {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         final String message = line;
-                        runOnUiThread(() -> addMessage("Otro teléfono: " + message));
+                        runOnUiThread(() -> handleIncoming(message));
                     }
                 } catch (IOException e) { runOnUiThread(() -> toast("La conexión Wi-Fi se cerró.")); }
             });
@@ -491,7 +501,7 @@ public class MainActivity extends Activity {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         final String message = line;
-                        runOnUiThread(() -> addMessage("Otro teléfono: " + message));
+                        runOnUiThread(() -> handleIncoming(message));
                     }
                 } catch (IOException e) {
                     runOnUiThread(() -> toast("La conexión se cerró."));
@@ -520,13 +530,13 @@ public class MainActivity extends Activity {
         tools.setOrientation(LinearLayout.HORIZONTAL);
         Button image = new Button(this);
         image.setText("▧ Imágenes"); image.setAllCaps(false); image.setTextSize(11);
-        image.setOnClickListener(v -> toast("El envío de imágenes se agregará en la siguiente actualización."));
+        image.setOnClickListener(v -> pickImage());
         Button sticker = new Button(this);
         sticker.setText("☺ Stickers"); sticker.setAllCaps(false); sticker.setTextSize(11);
-        sticker.setOnClickListener(v -> toast("La colección de stickers se agregará en la siguiente actualización."));
+        sticker.setOnClickListener(v -> showStickerPicker());
         Button file = new Button(this);
         file.setText("▤ Archivo"); file.setAllCaps(false); file.setTextSize(11);
-        file.setOnClickListener(v -> toast("El envío de archivos se agregará en la siguiente actualización."));
+        file.setOnClickListener(v -> pickFile());
         tools.addView(image, new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(sticker, new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(file, new LinearLayout.LayoutParams(0, -2, 1));
@@ -549,19 +559,120 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             if (value.isEmpty()) return;
-            try {
-                boolean sent = false;
-                if (output != null && socket != null && socket.isConnected()) {
-                    output.write((value + "\n").getBytes("UTF-8")); output.flush(); sent = true;
-                }
-                if (wifiOutput != null && wifiSocket != null && wifiSocket.isConnected()) {
-                    wifiOutput.write((value + "\n").getBytes("UTF-8")); wifiOutput.flush(); sent = true;
-                }
-                if (!sent) { toast("No hay conexión activa."); return; }
+            if (sendPayload("TXT:" + value)) {
                 addMessage("Tú: " + value);
                 input.setText("");
-            } catch (IOException e) { toast("No se pudo enviar el mensaje."); }
+            }
         });
+    }
+
+    private boolean sendPayload(String payload) {
+        boolean sent = false;
+        try {
+            byte[] bytes = (payload + "\n").getBytes("UTF-8");
+            if (output != null && socket != null && socket.isConnected()) { output.write(bytes); output.flush(); sent = true; }
+            if (wifiOutput != null && wifiSocket != null && wifiSocket.isConnected()) { wifiOutput.write(bytes); wifiOutput.flush(); sent = true; }
+        } catch (IOException e) { toast("No se pudo enviar. Revisa la conexión."); }
+        if (!sent) toast("No hay conexión activa.");
+        return sent;
+    }
+
+    private void pickImage() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("image/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(intent, PICK_IMAGE);
+    }
+
+    private void pickFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("*/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(intent, PICK_FILE);
+    }
+
+    private void sendSelectedFile(Uri uri, boolean imageFile) {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in == null) throw new IOException("No se pudo abrir el archivo");
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            byte[] data = out.toByteArray();
+            if (data.length > 700000) { toast("El archivo es muy grande. Elige uno menor a 700 KB."); return; }
+            String encoded = Base64.getEncoder().encodeToString(data);
+            String mime = getContentResolver().getType(uri);
+            String name = imageFile ? "imagen" : "archivo";
+            String payload = (imageFile ? "IMG:" : "FILE:") + name + ":" + (mime == null ? "application/octet-stream" : mime) + ":" + encoded;
+            if (sendPayload(payload)) {
+                if (imageFile) addImageMessage(data, true);
+                else addMessage("Tú enviaste un archivo: " + name);
+            }
+        } catch (Exception e) { toast("No se pudo leer o enviar el archivo."); }
+    }
+
+    private void showStickerPicker() {
+        String[] stickers = {"🌾","🚜","🌱","🌻","🐄","👍","👏","😊","☀️","💧","🌽","🐓"};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Elige un sticker")
+            .setItems(stickers, (dialog, which) -> {
+                String sticker = stickers[which];
+                if (sendPayload("STK:" + sticker)) addStickerMessage(sticker, true);
+            }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void handleIncoming(String payload) {
+        try {
+            if (payload.startsWith("TXT:")) addMessage("Otro teléfono: " + payload.substring(4));
+            else if (payload.startsWith("STK:")) addStickerMessage(payload.substring(4), false);
+            else if (payload.startsWith("IMG:") || payload.startsWith("FILE:")) {
+                String[] parts = payload.split(":", 4);
+                if (parts.length == 4) {
+                    byte[] data = Base64.getDecoder().decode(parts[3]);
+                    if (payload.startsWith("IMG:")) addImageMessage(data, false);
+                    else addMessage("Otro teléfono envió un archivo: " + parts[1] + " (" + parts[2] + ")");
+                }
+            } else addMessage("Otro teléfono: " + payload);
+        } catch (Exception e) { addMessage("No se pudo mostrar un contenido recibido."); }
+    }
+
+    private void addImageMessage(byte[] data, boolean mine) {
+        if (messages == null) return;
+        Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+        if (bitmap == null) { addMessage(mine ? "Tú enviaste una imagen" : "Imagen recibida"); return; }
+        LinearLayout bubble = new LinearLayout(this);
+        bubble.setOrientation(LinearLayout.VERTICAL);
+        bubble.setPadding(8, 8, 8, 8);
+        bubble.setBackgroundColor(mine ? Color.rgb(220,248,198) : Color.WHITE);
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(bitmap);
+        image.setAdjustViewBounds(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        bubble.addView(image, new LinearLayout.LayoutParams(-1, 220));
+        TextView caption = text(mine ? "Tú · Imagen" : "Imagen recibida", 12, Color.DKGRAY, false);
+        bubble.addView(caption);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams((int)(getResources().getDisplayMetrics().widthPixels * .72f), -2);
+        p.gravity = mine ? android.view.Gravity.END : android.view.Gravity.START;
+        p.setMargins(0, 5, 0, 5);
+        messages.addView(bubble, p);
+    }
+
+    private void addStickerMessage(String sticker, boolean mine) {
+        if (messages == null) return;
+        TextView bubble = text(sticker, 48, Color.BLACK, false);
+        bubble.setGravity(android.view.Gravity.CENTER);
+        bubble.setPadding(14, 8, 14, 8);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.gravity = mine ? android.view.Gravity.END : android.view.Gravity.START;
+        p.setMargins(0, 5, 0, 5);
+        messages.addView(bubble, p);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+            if (requestCode == PICK_IMAGE) sendSelectedFile(data.getData(), true);
+            else if (requestCode == PICK_FILE) sendSelectedFile(data.getData(), false);
+        }
     }
 
     private void addMessage(String value) {
