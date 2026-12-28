@@ -264,23 +264,12 @@ public class MainActivity extends Activity {
 
     private void showSettings() {
         base("Configuración", true);
-        root.addView(text("Conexión", 20, Color.BLACK, true));
-        root.addView(text("Tu código CampoChat", 17, Color.rgb(45, 125, 195), true));
-        TextView ownCode = text(deviceCode.substring(0, 3) + " " + deviceCode.substring(3, 6) + " " + deviceCode.substring(6), 26, Color.rgb(35, 95, 155), true);
-        ownCode.setPadding(0, 8, 0, 12);
-        root.addView(ownCode);
-        root.addView(text("Este código se conserva en este teléfono aunque cierres o actualices la aplicación.", 13, Color.DKGRAY, false));
-        button("Copiar mi código", () -> {
-            android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (clipboard != null) { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Código CampoChat", deviceCode)); toast("Código copiado."); }
-        });
-        button("Introducir código de otro teléfono", this::showCodeEntry);
+        root.addView(text("Conectar con otro teléfono", 20, Color.BLACK, true));
+        button("Abrir conexión por código", this::showConnectScreen);
         root.addView(text("Estado: " + (socket != null && socket.isConnected() ? "Teléfono conectado" : "Sin teléfono conectado"), 15, socket != null && socket.isConnected() ? blue : Color.rgb(174,104,24), true));
-        button("Conectar con otro teléfono (Bluetooth)", this::beginConnection);
         button("Conectar por Wi-Fi Direct", this::startWifiDiscovery);
         button("Esperar conexión por Wi-Fi Direct", this::prepareWifiWait);
-        button("Esperar que otro teléfono se conecte", this::startServer);
-        button("Abrir conversación", () -> { if (socket != null && socket.isConnected()) showChat(); else toast("Primero conecta otro teléfono."); });
+        button("Esperar conexión por Bluetooth", this::startServer);
         root.addView(text("Bluetooth: " + (adapter != null && adapter.isEnabled() ? "Activado" : "Desactivado"), 15, Color.DKGRAY, false));
         button("Activar Bluetooth", () -> {
             if (adapter == null) { toast("Este teléfono no tiene Bluetooth."); return; }
@@ -290,32 +279,45 @@ public class MainActivity extends Activity {
                 else toast("Bluetooth ya está activado.");
             } catch (SecurityException e) { toast("Permiso Bluetooth necesario."); }
         });
-        root.addView(text("Wi-Fi Direct conecta teléfonos cercanos sin internet ni router. Ambos deben tener Wi-Fi activado.", 13, Color.GRAY, false));
-        root.addView(text("Apariencia", 20, Color.BLACK, true));
-        root.addView(text("Diseño celeste de CampoChat", 15, Color.DKGRAY, false));
+        root.addView(text("La conexión local funciona entre teléfonos cercanos. La conexión a distancia por internet necesita un servidor que todavía no está configurado.", 13, Color.GRAY, false));
         button("Volver a chats", this::showHome);
     }
 
-    private void showCodeEntry() {
-        base("Conectar con código", true);
-        root.addView(text("Escribe el código del otro teléfono", 18, Color.BLACK, true));
+    private void showConnectScreen() {
+        base("Conectar", true);
+        root.addView(text("Tu código CampoChat", 18, Color.BLACK, true));
+        TextView ownCode = text(deviceCode.substring(0, 3) + " " + deviceCode.substring(3, 6) + " " + deviceCode.substring(6), 27, Color.rgb(35, 95, 155), true);
+        ownCode.setPadding(0, 8, 0, 10);
+        root.addView(ownCode);
+        button("Copiar mi código", () -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Código CampoChat", deviceCode));
+                toast("Código copiado.");
+            }
+        });
+        root.addView(text("Código del otro teléfono", 17, Color.BLACK, true));
         EditText codeInput = new EditText(this);
         codeInput.setSingleLine(true);
         codeInput.setHint("000 000 0000");
         codeInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         root.addView(codeInput, new LinearLayout.LayoutParams(-1, -2));
-        button("Continuar", () -> {
+        TextView requestStatus = text("Comparte tu código y escribe el código del otro teléfono.", 13, Color.DKGRAY, false);
+        requestStatus.setPadding(0, 8, 0, 12);
+        root.addView(requestStatus);
+        button("Enviar solicitud", () -> {
             String entered = codeInput.getText().toString().replaceAll("[^0-9]", "");
             if (entered.length() != 10) {
                 toast("El código debe tener 10 números.");
                 return;
             }
             if (entered.equals(deviceCode)) {
-                toast("Ese es el código de este mismo teléfono.");
+                toast("No puedes usar el código de este mismo teléfono.");
                 return;
             }
-            toast("Código guardado para la solicitud. Para completar la conexión segura, ambos teléfonos deben aceptar el emparejamiento; esa verificación por código aún requiere implementar el intercambio de identidad.");
             prefs.edit().putString("last_target_code", entered).apply();
+            requestStatus.setText("Código guardado. Ahora busca el teléfono cercano para iniciar la conexión local.");
+            beginConnection();
         });
     }
 
