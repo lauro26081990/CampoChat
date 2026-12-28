@@ -690,7 +690,12 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 44) {\n            boolean granted = grantResults.length > 0;\n            for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;\n            if (granted) startWifiDiscovery(); else toast("Se necesita permiso para usar Wi-Fi Direct.");\n        }\n        if (requestCode == 41) {
+        if (requestCode == 44) {
+            boolean granted = grantResults.length > 0;
+            for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;
+            if (granted) startWifiDiscovery(); else toast("Se necesita permiso para usar Wi-Fi Direct.");
+        }
+        if (requestCode == 41) {
             boolean granted = grantResults.length > 0;
             for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;
             if (granted) beginConnection(); else toast("Se necesitan permisos para buscar teléfonos cercanos.");
@@ -706,6 +711,9 @@ public class MainActivity extends Activity {
         super.onDestroy();
         try { if (adapter != null && adapter.isDiscovering() && hasPermissions()) adapter.cancelDiscovery(); } catch (Exception ignored) {}
         try { if (receiverRegistered) unregisterReceiver(discoveryReceiver); } catch (Exception ignored) {}
-        try { if (socket != null) socket.close(); } catch (IOException ignored) {}\n        try { if (wifiSocket != null) wifiSocket.close(); } catch (IOException ignored) {}\n        try { if (wifiServer != null) wifiServer.close(); } catch (IOException ignored) {}\n        try { if (wifiReceiverRegistered) unregisterReceiver(wifiReceiver); } catch (Exception ignored) {}
+        try { if (socket != null) socket.close(); } catch (IOException ignored) {}
+        try { if (wifiSocket != null) wifiSocket.close(); } catch (IOException ignored) {}
+        try { if (wifiServer != null) wifiServer.close(); } catch (IOException ignored) {}
+        try { if (wifiReceiverRegistered) unregisterReceiver(wifiReceiver); } catch (Exception ignored) {}
     }
 }
