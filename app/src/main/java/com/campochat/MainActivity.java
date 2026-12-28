@@ -51,7 +51,7 @@ import java.util.UUID;
 
 public class MainActivity extends Activity {
     private static final UUID APP_UUID = UUID.fromString("8d7a4b20-6c31-4a3f-9e12-1c5a7b9d2040");
-    private final int green = Color.rgb(22, 132, 91);
+    private final int blue = Color.rgb(45, 139, 220);
     private LinearLayout root, messages;
     private BluetoothAdapter adapter;
     private BluetoothSocket socket;
@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.rgb(13, 94, 66));
+        getWindow().setStatusBarColor(Color.rgb(38, 125, 205));
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         try {
@@ -144,10 +144,10 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(16, 16, 16, 14);
-        root.setBackgroundColor(Color.rgb(239, 234, 226));
+        root.setBackgroundColor(Color.rgb(242, 248, 255));
         setContentView(root);
         TextView brand = text("CampoChat", 25, Color.WHITE, true);
-        brand.setBackgroundColor(Color.rgb(7, 94, 84));
+        brand.setBackgroundColor(Color.rgb(55, 145, 220));
         brand.setPadding(16, 14, 16, 14);
         root.addView(brand);
         isHomeScreen = !showBack;
@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
         back.setMinimumHeight(0);
         back.setPadding(8, 2, 8, 2);
         back.setTextColor(Color.WHITE);
-        back.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18, 140, 126)));
+        back.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(65, 155, 225)));
         back.setOnClickListener(v -> showHome());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
         p.gravity = android.view.Gravity.START;
@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label); b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18, 140, 126)));
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(65, 155, 225)));
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, 6, 0, 6); root.addView(b, p);
@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
         root.addView(chatArea, areaParams);
 
         if (history.isEmpty()) {
-            TextView chatIcon = text("●", 38, Color.rgb(18, 140, 126), true);
+            TextView chatIcon = text("●", 38, Color.rgb(65, 155, 225), true);
             chatArea.addView(chatIcon);
             TextView emptyTitle = text("Tus conversaciones", 19, Color.rgb(35, 45, 40), true);
             emptyTitle.setPadding(0, 12, 0, 6);
@@ -238,7 +238,7 @@ public class MainActivity extends Activity {
         item.setText(label);
         item.setAllCaps(false);
         item.setTextSize(12);
-        item.setTextColor(Color.rgb(7, 94, 84));
+        item.setTextColor(Color.rgb(45, 125, 195));
         item.setBackgroundColor(Color.TRANSPARENT);
         item.setOnClickListener(v -> action.run());
         bar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
@@ -274,7 +274,7 @@ public class MainActivity extends Activity {
         });
         root.addView(text("Wi-Fi Direct conecta teléfonos cercanos sin internet ni router. Ambos deben tener Wi-Fi activado.", 13, Color.GRAY, false));
         root.addView(text("Apariencia", 20, Color.BLACK, true));
-        root.addView(text("Diseño verde inspirado en WhatsApp", 15, Color.DKGRAY, false));
+        root.addView(text("Diseño celeste de CampoChat", 15, Color.DKGRAY, false));
         button("Volver a chats", this::showHome);
     }
 
@@ -573,8 +573,8 @@ public class MainActivity extends Activity {
         messages = new LinearLayout(this);
         messages.setOrientation(LinearLayout.VERTICAL);
         messages.setPadding(10, 12, 10, 12);
-        messages.setBackgroundColor(Color.rgb(244, 239, 230));
-        scroll.setBackgroundColor(Color.rgb(244, 239, 230));
+        messages.setBackgroundColor(Color.rgb(239, 247, 255));
+        scroll.setBackgroundColor(Color.rgb(239, 247, 255));
         scroll.addView(messages);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         for (String savedMessage : history) addBubble(savedMessage, false);
@@ -608,7 +608,7 @@ public class MainActivity extends Activity {
         Button send = new Button(this);
         send.setText("➤"); send.setTextSize(20); send.setAllCaps(false);
         send.setTextColor(Color.WHITE);
-        send.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 125, 83)));
+        send.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(55, 145, 220)));
         row.addView(send);
         composer.addView(row);
         root.addView(composer);
@@ -706,7 +706,7 @@ public class MainActivity extends Activity {
         LinearLayout bubble = new LinearLayout(this);
         bubble.setOrientation(LinearLayout.VERTICAL);
         bubble.setPadding(8, 8, 8, 8);
-        bubble.setBackgroundColor(mine ? Color.rgb(220,248,198) : Color.WHITE);
+        bubble.setBackgroundColor(mine ? Color.rgb(216, 237, 255) : Color.WHITE);
         ImageView image = new ImageView(this);
         image.setImageBitmap(bitmap);
         image.setAdjustViewBounds(true);
@@ -749,7 +749,7 @@ public class MainActivity extends Activity {
         if (messages == null) return;
         TextView bubble = text(value, 15, Color.BLACK, false);
         boolean mine = value.startsWith("Tú:");
-        bubble.setBackgroundColor(mine ? Color.rgb(220, 248, 198) : Color.WHITE);
+        bubble.setBackgroundColor(mine ? Color.rgb(216, 237, 255) : Color.WHITE);
         bubble.setPadding(14, 10, 14, 10);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, 5, 0, 5);
