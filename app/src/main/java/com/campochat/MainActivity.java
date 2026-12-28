@@ -102,10 +102,27 @@ public class MainActivity extends Activity {
         brand.setBackgroundColor(Color.rgb(7, 94, 84));
         brand.setPadding(16, 14, 16, 14);
         root.addView(brand);
-        TextView sub = text(subtitle, 14, Color.rgb(65, 75, 70), false);
-        sub.setPadding(4, 12, 4, 12); root.addView(sub);
         isHomeScreen = !showBack;
-        if (showBack) button("← Regresar", this::showHome);
+        if (showBack) compactBackButton();
+        TextView sub = text(subtitle, 14, Color.rgb(65, 75, 70), false);
+        sub.setPadding(4, 8, 4, 12); root.addView(sub);
+    }
+
+    private void compactBackButton() {
+        Button back = new Button(this);
+        back.setText("← Regresar");
+        back.setAllCaps(false);
+        back.setTextSize(12);
+        back.setMinHeight(0);
+        back.setMinimumHeight(0);
+        back.setPadding(8, 2, 8, 2);
+        back.setTextColor(Color.WHITE);
+        back.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18, 140, 126)));
+        back.setOnClickListener(v -> showHome());
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.gravity = android.view.Gravity.START;
+        p.setMargins(0, 5, 0, 0);
+        root.addView(back, p);
     }
 
     private void button(String label, Runnable action) {
