@@ -75,12 +75,15 @@ public class MainActivity extends Activity {
     private void base(String subtitle, boolean showBack) {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(22, 24, 22, 18);
-        root.setBackgroundColor(Color.rgb(247, 249, 247));
+        root.setPadding(16, 16, 16, 14);
+        root.setBackgroundColor(Color.rgb(239, 234, 226));
         setContentView(root);
-        root.addView(text("CampoChat", 28, green, true));
-        TextView sub = text(subtitle, 14, Color.DKGRAY, false);
-        sub.setPadding(0, 4, 0, 18); root.addView(sub);
+        TextView brand = text("CampoChat", 25, Color.WHITE, true);
+        brand.setBackgroundColor(Color.rgb(7, 94, 84));
+        brand.setPadding(16, 14, 16, 14);
+        root.addView(brand);
+        TextView sub = text(subtitle, 14, Color.rgb(65, 75, 70), false);
+        sub.setPadding(4, 12, 4, 12); root.addView(sub);
         isHomeScreen = !showBack;
         if (showBack) button("← Regresar", this::showHome);
     }
@@ -88,6 +91,8 @@ public class MainActivity extends Activity {
     private void button(String label, Runnable action) {
         Button b = new Button(this);
         b.setText(label); b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18, 140, 126)));
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, 6, 0, 6); root.addView(b, p);
@@ -238,6 +243,9 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         messages = new LinearLayout(this);
         messages.setOrientation(LinearLayout.VERTICAL);
+        messages.setPadding(8, 8, 8, 8);
+        messages.setBackgroundColor(Color.rgb(239, 234, 226));
+        scroll.setBackgroundColor(Color.rgb(239, 234, 226));
         scroll.addView(messages);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout composer = new LinearLayout(this);
@@ -248,6 +256,8 @@ public class MainActivity extends Activity {
         composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         Button send = new Button(this);
         send.setText("Enviar"); send.setAllCaps(false);
+        send.setTextColor(Color.WHITE);
+        send.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18, 140, 126)));
         composer.addView(send);
         root.addView(composer);
         send.setOnClickListener(v -> {
@@ -266,8 +276,9 @@ public class MainActivity extends Activity {
     private void addMessage(String value) {
         if (messages == null) return;
         TextView bubble = text(value, 15, Color.BLACK, false);
-        bubble.setBackgroundColor(Color.WHITE);
-        bubble.setPadding(12, 10, 12, 10);
+        boolean mine = value.startsWith("Tú:");
+        bubble.setBackgroundColor(mine ? Color.rgb(220, 248, 198) : Color.WHITE);
+        bubble.setPadding(14, 10, 14, 10);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, 5, 0, 5);
         messages.addView(bubble, p);
