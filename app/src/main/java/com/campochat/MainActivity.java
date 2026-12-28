@@ -99,20 +99,47 @@ public class MainActivity extends Activity {
     }
 
     private void showHome() {
-        base("Mensajería local entre teléfonos", false);
-        status = text("●  " + (socket == null ? "Sin teléfono conectado" : "Conectado"), 15,
-                socket == null ? Color.rgb(174,104,24) : green, true);
-        status.setPadding(0, 8, 0, 20); root.addView(status);
-        root.addView(text("Tus conversaciones", 20, Color.BLACK, true));
-        TextView empty = text("Conecta otro teléfono cercano para comenzar a conversar.", 15, Color.DKGRAY, false);
-        empty.setPadding(0, 14, 0, 20); root.addView(empty);
-        button("Buscar teléfonos cercanos", this::beginConnection);
-        button("Esperar conexión de otro teléfono", this::startServer);
-        button("Abrir conversación", () -> { if (socket != null && socket.isConnected()) showChat(); else toast("Primero conecta otro teléfono."); });
-        button("Grupos", this::showGroups);
-        button("Configuración", this::showSettings);
-        TextView note = text("Bluetooth local · No requiere saldo ni internet", 12, Color.GRAY, false);
-        note.setPadding(0, 22, 0, 0); root.addView(note);
+        base("Mensajes", false);
+        TextView heading = text("Chats", 22, Color.rgb(30, 40, 36), true);
+        heading.setPadding(2, 8, 2, 12);
+        root.addView(heading);
+
+        LinearLayout chatArea = new LinearLayout(this);
+        chatArea.setOrientation(LinearLayout.VERTICAL);
+        chatArea.setGravity(android.view.Gravity.CENTER);
+        chatArea.setPadding(22, 30, 22, 30);
+        chatArea.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams areaParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        areaParams.setMargins(0, 4, 0, 12);
+        root.addView(chatArea, areaParams);
+
+        TextView chatIcon = text("●", 38, Color.rgb(18, 140, 126), true);
+        chatArea.addView(chatIcon);
+        TextView emptyTitle = text("Tus conversaciones", 19, Color.rgb(35, 45, 40), true);
+        emptyTitle.setPadding(0, 12, 0, 6);
+        chatArea.addView(emptyTitle);
+        TextView empty = text("Cuando te conectes con otro teléfono, tus chats aparecerán aquí.", 14, Color.DKGRAY, false);
+        empty.setGravity(android.view.Gravity.CENTER);
+        chatArea.addView(empty);
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(Color.WHITE);
+        root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+        navItem(nav, "Chats", this::showHome);
+        navItem(nav, "Grupos", this::showGroups);
+        navItem(nav, "Configuración", this::showSettings);
+    }
+
+    private void navItem(LinearLayout bar, String label, Runnable action) {
+        Button item = new Button(this);
+        item.setText(label);
+        item.setAllCaps(false);
+        item.setTextSize(12);
+        item.setTextColor(Color.rgb(7, 94, 84));
+        item.setBackgroundColor(Color.TRANSPARENT);
+        item.setOnClickListener(v -> action.run());
+        bar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
     }
 
     private void showGroups() {
