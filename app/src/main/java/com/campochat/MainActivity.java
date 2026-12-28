@@ -502,27 +502,50 @@ public class MainActivity extends Activity {
     }
 
     private void showChat() {
-        base("Conversación Bluetooth", true);
+        base("● Conectados por Wi-Fi Direct / Bluetooth", true);
         ScrollView scroll = new ScrollView(this);
         messages = new LinearLayout(this);
         messages.setOrientation(LinearLayout.VERTICAL);
-        messages.setPadding(8, 8, 8, 8);
-        messages.setBackgroundColor(Color.rgb(239, 234, 226));
-        scroll.setBackgroundColor(Color.rgb(239, 234, 226));
+        messages.setPadding(10, 12, 10, 12);
+        messages.setBackgroundColor(Color.rgb(244, 239, 230));
+        scroll.setBackgroundColor(Color.rgb(244, 239, 230));
         scroll.addView(messages);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
         LinearLayout composer = new LinearLayout(this);
-        composer.setOrientation(LinearLayout.HORIZONTAL);
+        composer.setOrientation(LinearLayout.VERTICAL);
+        composer.setPadding(4, 6, 4, 4);
+        composer.setBackgroundColor(Color.WHITE);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        Button image = new Button(this);
+        image.setText("▧ Imágenes"); image.setAllCaps(false); image.setTextSize(11);
+        image.setOnClickListener(v -> toast("El envío de imágenes se agregará en la siguiente actualización."));
+        Button sticker = new Button(this);
+        sticker.setText("☺ Stickers"); sticker.setAllCaps(false); sticker.setTextSize(11);
+        sticker.setOnClickListener(v -> toast("La colección de stickers se agregará en la siguiente actualización."));
+        Button file = new Button(this);
+        file.setText("▤ Archivo"); file.setAllCaps(false); file.setTextSize(11);
+        file.setOnClickListener(v -> toast("El envío de archivos se agregará en la siguiente actualización."));
+        tools.addView(image, new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(sticker, new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(file, new LinearLayout.LayoutParams(0, -2, 1));
+        composer.addView(tools);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint("Escribe un mensaje…");
-        composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         Button send = new Button(this);
-        send.setText("Enviar"); send.setAllCaps(false);
+        send.setText("➤"); send.setTextSize(20); send.setAllCaps(false);
         send.setTextColor(Color.WHITE);
-        send.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(18, 140, 126)));
-        composer.addView(send);
+        send.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 125, 83)));
+        row.addView(send);
+        composer.addView(row);
         root.addView(composer);
+
         send.setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             if (value.isEmpty()) return;
