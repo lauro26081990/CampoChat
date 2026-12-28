@@ -510,9 +510,14 @@ public class MainActivity extends Activity {
             String value = input.getText().toString().trim();
             if (value.isEmpty()) return;
             try {
-                if (output == null || socket == null || !socket.isConnected()) { toast("No hay conexión activa."); return; }
-                output.write((value + "\n").getBytes("UTF-8"));
-                output.flush();
+                boolean sent = false;
+                if (output != null && socket != null && socket.isConnected()) {
+                    output.write((value + "\n").getBytes("UTF-8")); output.flush(); sent = true;
+                }
+                if (wifiOutput != null && wifiSocket != null && wifiSocket.isConnected()) {
+                    wifiOutput.write((value + "\n").getBytes("UTF-8")); wifiOutput.flush(); sent = true;
+                }
+                if (!sent) { toast("No hay conexión activa."); return; }
                 addMessage("Tú: " + value);
                 input.setText("");
             } catch (IOException e) { toast("No se pudo enviar el mensaje."); }
