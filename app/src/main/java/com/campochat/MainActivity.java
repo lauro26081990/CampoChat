@@ -109,8 +109,38 @@ public class MainActivity extends Activity {
         button("Buscar teléfonos cercanos", this::beginConnection);
         button("Esperar conexión de otro teléfono", this::startServer);
         button("Abrir conversación", () -> { if (socket != null && socket.isConnected()) showChat(); else toast("Primero conecta otro teléfono."); });
+        button("Grupos", this::showGroups);
+        button("Configuración", this::showSettings);
         TextView note = text("Bluetooth local · No requiere saldo ni internet", 12, Color.GRAY, false);
         note.setPadding(0, 22, 0, 0); root.addView(note);
+    }
+
+    private void showGroups() {
+        base("Grupos", true);
+        root.addView(text("Tus grupos", 20, Color.BLACK, true));
+        TextView info = text("Aquí aparecerán tus conversaciones grupales. La creación y mensajería grupal se habilitarán en una siguiente etapa.", 15, Color.DKGRAY, false);
+        info.setPadding(0, 14, 0, 18);
+        root.addView(info);
+        button("Crear grupo", () -> toast("La función de grupos todavía está en desarrollo."));
+        button("Volver a chats", this::showHome);
+    }
+
+    private void showSettings() {
+        base("Configuración", true);
+        root.addView(text("Conexión", 20, Color.BLACK, true));
+        root.addView(text("Bluetooth: " + (adapter != null && adapter.isEnabled() ? "Activado" : "Desactivado"), 15, Color.DKGRAY, false));
+        button("Activar Bluetooth", () -> {
+            if (adapter == null) { toast("Este teléfono no tiene Bluetooth."); return; }
+            if (!hasPermissions()) { requestNeededPermissions(); return; }
+            try {
+                if (!adapter.isEnabled()) startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 42);
+                else toast("Bluetooth ya está activado.");
+            } catch (SecurityException e) { toast("Permiso Bluetooth necesario."); }
+        });
+        root.addView(text("CampoChat funciona actualmente mediante conexión Bluetooth cercana. Wi-Fi Direct e internet todavía no están habilitados.", 13, Color.GRAY, false));
+        root.addView(text("Apariencia", 20, Color.BLACK, true));
+        root.addView(text("Diseño verde inspirado en WhatsApp", 15, Color.DKGRAY, false));
+        button("Volver a chats", this::showHome);
     }
 
     private boolean hasPermissions() {
