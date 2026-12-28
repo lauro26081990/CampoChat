@@ -128,6 +128,10 @@ public class MainActivity extends Activity {
     private void showSettings() {
         base("Configuración", true);
         root.addView(text("Conexión", 20, Color.BLACK, true));
+        root.addView(text("Estado: " + (socket != null && socket.isConnected() ? "Teléfono conectado" : "Sin teléfono conectado"), 15, socket != null && socket.isConnected() ? green : Color.rgb(174,104,24), true));
+        button("Conectar con otro teléfono", this::beginConnection);
+        button("Esperar que otro teléfono se conecte", this::startServer);
+        button("Abrir conversación", () -> { if (socket != null && socket.isConnected()) showChat(); else toast("Primero conecta otro teléfono."); });
         root.addView(text("Bluetooth: " + (adapter != null && adapter.isEnabled() ? "Activado" : "Desactivado"), 15, Color.DKGRAY, false));
         button("Activar Bluetooth", () -> {
             if (adapter == null) { toast("Este teléfono no tiene Bluetooth."); return; }
