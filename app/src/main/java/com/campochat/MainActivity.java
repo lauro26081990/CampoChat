@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
     private void showSettings() {
         base("Configuración", true);
         root.addView(text("Conexión", 20, Color.BLACK, true));
-        root.addView(text("Estado: " + (socket != null && socket.isConnected() ? "Teléfono conectado" : "Sin teléfono conectado"), 15, socket != null && socket.isConnected() ? green : Color.rgb(174,104,24), true));
+        root.addView(text("Estado: " + (socket != null && socket.isConnected() ? "Teléfono conectado" : "Sin teléfono conectado"), 15, socket != null && socket.isConnected() ? blue : Color.rgb(174,104,24), true));
         button("Conectar con otro teléfono (Bluetooth)", this::beginConnection);
         button("Conectar por Wi-Fi Direct", this::startWifiDiscovery);
         button("Esperar conexión por Wi-Fi Direct", this::prepareWifiWait);
