@@ -1,23 +1,66 @@
 package com.campochat;
 
+import android.Manifest;
 import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothServerSocket;
+import android.bluetooth.BluetoothSocket;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.graphics.Color;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.util.UUID;
 
 public class MainActivity extends Activity {
+    private static final UUID APP_UUID = UUID.fromString("8d7a4b20-6c31-4a3f-9e12-1c5a7b9d2040");
     private final int green = Color.rgb(22, 132, 91);
-    private LinearLayout root;
+    private LinearLayout root, messages;
+    private BluetoothAdapter adapter;
+    private BluetoothSocket socket;
+    private OutputStream output;
+    private Thread serverThread, readThread;
+    private boolean receiverRegistered = false;
+    private TextView status;
+    private final java.util.ArrayList<BluetoothDevice> found = new java.util.ArrayList<>();
+
+    private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (BluetoothDevice.ACTION_FOUND.equals(intent.getAction())) {
+                BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (device != null && !found.contains(device)) {
+                    found.add(device);
+                    String name = "Teléfono cercano";
+                    try { if (device.getName() != null) name = device.getName(); } catch (SecurityException ignored) {}
+                    addDeviceButton(name, device);
+                }
+            } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(intent.getAction())) {
+                setStatus("Búsqueda terminada. Puedes volver a buscar.");
+            }
+        }
+    };
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(Color.rgb(13, 94, 66));
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        adapter = BluetoothAdapter.getDefaultAdapter();
         showHome();
     }
 
@@ -31,12 +74,12 @@ public class MainActivity extends Activity {
     private void base(String subtitle) {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 28, 24, 20);
+        root.setPadding(22, 24, 22, 18);
         root.setBackgroundColor(Color.rgb(247, 249, 247));
         setContentView(root);
         root.addView(text("CampoChat", 28, green, true));
         TextView sub = text(subtitle, 14, Color.DKGRAY, false);
-        sub.setPadding(0, 4, 0, 22); root.addView(sub);
+        sub.setPadding(0, 4, 0, 18); root.addView(sub);
     }
 
     private void button(String label, Runnable action) {
@@ -44,35 +87,201 @@ public class MainActivity extends Activity {
         b.setText(label); b.setAllCaps(false);
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.setMargins(0, 7, 0, 7); root.addView(b, p);
+        p.setMargins(0, 6, 0, 6); root.addView(b, p);
     }
 
     private void showHome() {
-        base("Mensajería cercana, sin depender de internet");
-        TextView status = text("●  Sin dispositivo conectado", 15, Color.rgb(174, 104, 24), true);
+        base("Mensajería local entre teléfonos");
+        status = text("●  " + (socket == null ? "Sin teléfono conectado" : "Conectado"), 15,
+                socket == null ? Color.rgb(174,104,24) : green, true);
         status.setPadding(0, 8, 0, 20); root.addView(status);
         root.addView(text("Tus conversaciones", 20, Color.BLACK, true));
-        TextView empty = text("Todavía no hay conversaciones.\nConecta otro teléfono cercano para comenzar.", 15, Color.DKGRAY, false);
-        empty.setPadding(0, 16, 0, 24); root.addView(empty);
-        button("Buscar dispositivos cercanos", this::showConnect);
-        button("Crear grupo", () -> showInfo("Grupos", "La creación de grupos estará disponible cuando esté lista la conexión entre teléfonos."));
-        button("Stickers y emojis", () -> showInfo("Stickers", "La colección de stickers se agregará a la primera versión de mensajería."));
-        TextView note = text("Versión inicial de desarrollo · 0.1.0", 12, Color.GRAY, false);
-        note.setGravity(Gravity.CENTER); note.setPadding(0, 28, 0, 0); root.addView(note);
+        TextView empty = text("Conecta otro teléfono cercano para comenzar a conversar.", 15, Color.DKGRAY, false);
+        empty.setPadding(0, 14, 0, 20); root.addView(empty);
+        button("Buscar teléfonos cercanos", this::beginConnection);
+        button("Esperar conexión de otro teléfono", this::startServer);
+        button("Abrir conversación", () -> { if (socket != null && socket.isConnected()) showChat(); else toast("Primero conecta otro teléfono."); });
+        TextView note = text("Bluetooth local · No requiere saldo ni internet", 12, Color.GRAY, false);
+        note.setPadding(0, 22, 0, 0); root.addView(note);
     }
 
-    private void showConnect() {
-        base("Conexión entre teléfonos");
-        root.addView(text("Conexión local", 21, Color.BLACK, true));
-        TextView info = text("Esta versión es la base visual de CampoChat. La búsqueda y el envío real de mensajes por Bluetooth y Wi-Fi Direct todavía deben implementarse y probarse en teléfonos físicos.", 15, Color.DKGRAY, false);
-        info.setPadding(0, 14, 0, 20); root.addView(info);
-        button("Volver", this::showHome);
+    private boolean hasPermissions() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+        }
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void showInfo(String title, String message) {
-        base(title);
-        TextView info = text(message, 16, Color.DKGRAY, false);
-        info.setPadding(0, 12, 0, 24); root.addView(info);
+    private void requestNeededPermissions() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}, 41);
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 41);
+        }
+    }
+
+    private void beginConnection() {
+        if (adapter == null) { toast("Este teléfono no tiene Bluetooth."); return; }
+        if (!hasPermissions()) { requestNeededPermissions(); return; }
+        try {
+            if (!adapter.isEnabled()) {
+                startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 42);
+                return;
+            }
+            showDevices();
+            if (!receiverRegistered) {
+                IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_FOUND);
+                f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(discoveryReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+                else registerReceiver(discoveryReceiver, f);
+                receiverRegistered = true;
+            }
+            found.clear();
+            setStatus("Buscando teléfonos…");
+            adapter.startDiscovery();
+        } catch (SecurityException e) { toast("Permite los permisos de dispositivos cercanos."); }
+    }
+
+    private void showDevices() {
+        base("Teléfonos Bluetooth cercanos");
+        status = text("Preparando búsqueda…", 14, Color.DKGRAY, false);
+        root.addView(status);
+        button("Volver a buscar", this::beginConnection);
+        button("Esperar conexión entrante", this::startServer);
+        root.addView(text("Dispositivos encontrados", 18, Color.BLACK, true));
+    }
+
+    private void setStatus(String value) {
+        runOnUiThread(() -> { if (status != null) status.setText(value); });
+    }
+
+    private void addDeviceButton(String name, BluetoothDevice device) {
+        runOnUiThread(() -> {
+            Button b = new Button(this);
+            b.setAllCaps(false);
+            b.setText(name + " · Conectar");
+            b.setOnClickListener(v -> connectTo(device));
+            root.addView(b);
+        });
+    }
+
+    private void startServer() {
+        if (adapter == null) { toast("Bluetooth no disponible."); return; }
+        if (!hasPermissions()) { requestNeededPermissions(); return; }
+        try {
+            if (!adapter.isEnabled()) {
+                startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 42);
+                return;
+            }
+            showDevices();
+            setStatus("Esperando que otro teléfono se conecte…");
+            serverThread = new Thread(() -> {
+                try (BluetoothServerSocket server = adapter.listenUsingRfcommWithServiceRecord("CampoChat", APP_UUID)) {
+                    BluetoothSocket incoming = server.accept();
+                    onConnected(incoming);
+                } catch (IOException | SecurityException e) {
+                    setStatus("No se pudo iniciar la espera. Intenta otra vez.");
+                }
+            });
+            serverThread.start();
+        } catch (IOException | SecurityException e) { toast("No se pudo activar la conexión Bluetooth."); }
+    }
+
+    private void connectTo(BluetoothDevice device) {
+        if (!hasPermissions()) { requestNeededPermissions(); return; }
+        try {
+            if (adapter.isDiscovering()) adapter.cancelDiscovery();
+            setStatus("Conectando…");
+            new Thread(() -> {
+                try {
+                    BluetoothSocket s = device.createRfcommSocketToServiceRecord(APP_UUID);
+                    s.connect();
+                    onConnected(s);
+                } catch (IOException | SecurityException e) {
+                    setStatus("No se pudo conectar. En el otro teléfono pulsa «Esperar conexión».");
+                }
+            }).start();
+        } catch (SecurityException e) { toast("Permiso Bluetooth necesario."); }
+    }
+
+    private void onConnected(BluetoothSocket s) {
+        try {
+            socket = s;
+            output = s.getOutputStream();
+            runOnUiThread(() -> { toast("¡Teléfono conectado!"); showChat(); });
+            readThread = new Thread(() -> {
+                try {
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        final String message = line;
+                        runOnUiThread(() -> addMessage("Otro teléfono: " + message));
+                    }
+                } catch (IOException e) {
+                    runOnUiThread(() -> toast("La conexión se cerró."));
+                }
+            });
+            readThread.start();
+        } catch (IOException e) { setStatus("Conexión interrumpida."); }
+    }
+
+    private void showChat() {
+        base("Conversación Bluetooth");
+        ScrollView scroll = new ScrollView(this);
+        messages = new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(messages);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout composer = new LinearLayout(this);
+        composer.setOrientation(LinearLayout.HORIZONTAL);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Escribe un mensaje…");
+        composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
+        Button send = new Button(this);
+        send.setText("Enviar"); send.setAllCaps(false);
+        composer.addView(send);
+        root.addView(composer);
+        send.setOnClickListener(v -> {
+            String value = input.getText().toString().trim();
+            if (value.isEmpty()) return;
+            try {
+                if (output == null || socket == null || !socket.isConnected()) { toast("No hay conexión activa."); return; }
+                output.write((value + "\n").getBytes("UTF-8"));
+                output.flush();
+                addMessage("Tú: " + value);
+                input.setText("");
+            } catch (IOException e) { toast("No se pudo enviar el mensaje."); }
+        });
         button("Volver al inicio", this::showHome);
+    }
+
+    private void addMessage(String value) {
+        if (messages == null) return;
+        TextView bubble = text(value, 15, Color.BLACK, false);
+        bubble.setBackgroundColor(Color.WHITE);
+        bubble.setPadding(12, 10, 12, 10);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, 5, 0, 5);
+        messages.addView(bubble, p);
+    }
+
+    private void toast(String value) { Toast.makeText(this, value, Toast.LENGTH_LONG).show(); }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 41) {
+            boolean granted = grantResults.length > 0;
+            for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;
+            if (granted) beginConnection(); else toast("Se necesitan permisos para buscar teléfonos cercanos.");
+        }
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        try { if (adapter != null && adapter.isDiscovering() && hasPermissions()) adapter.cancelDiscovery(); } catch (Exception ignored) {}
+        try { if (receiverRegistered) unregisterReceiver(discoveryReceiver); } catch (Exception ignored) {}
+        try { if (socket != null) socket.close(); } catch (IOException ignored) {}
     }
 }
