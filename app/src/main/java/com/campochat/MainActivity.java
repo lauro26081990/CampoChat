@@ -21,6 +21,15 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.net.wifi.p2p.WifiP2pManager;
+import android.net.wifi.p2p.WifiP2pDevice;
+import android.net.wifi.p2p.WifiP2pConfig;
+import android.net.wifi.p2p.WifiP2pInfo;
+import android.net.wifi.p2p.WifiP2pDeviceList;
+import android.net.wifi.p2p.WifiP2pGroup;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -39,6 +48,15 @@ public class MainActivity extends Activity {
     private TextView status;
     private boolean isHomeScreen = true;
     private final java.util.ArrayList<BluetoothDevice> found = new java.util.ArrayList<>();
+    private WifiP2pManager wifiManager;
+    private WifiP2pManager.Channel wifiChannel;
+    private BroadcastReceiver wifiReceiver;
+    private boolean wifiReceiverRegistered = false;
+    private final java.util.ArrayList<WifiP2pDevice> wifiPeers = new java.util.ArrayList<>();
+    private Socket wifiSocket;
+    private ServerSocket wifiServer;
+    private OutputStream wifiOutput;
+    private TextView wifiStatus;
 
     private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -62,6 +80,8 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         adapter = BluetoothAdapter.getDefaultAdapter();
+        wifiManager = (WifiP2pManager) getSystemService(Context.WIFI_P2P_SERVICE);
+        if (wifiManager != null) wifiChannel = wifiManager.initialize(this, getMainLooper(), null);
         showHome();
     }
 
@@ -156,7 +176,9 @@ public class MainActivity extends Activity {
         base("Configuración", true);
         root.addView(text("Conexión", 20, Color.BLACK, true));
         root.addView(text("Estado: " + (socket != null && socket.isConnected() ? "Teléfono conectado" : "Sin teléfono conectado"), 15, socket != null && socket.isConnected() ? green : Color.rgb(174,104,24), true));
-        button("Conectar con otro teléfono", this::beginConnection);
+        button("Conectar con otro teléfono (Bluetooth)", this::beginConnection);
+        button("Conectar por Wi-Fi Direct", this::startWifiDiscovery);
+        button("Esperar conexión por Wi-Fi Direct", this::prepareWifiWait);
         button("Esperar que otro teléfono se conecte", this::startServer);
         button("Abrir conversación", () -> { if (socket != null && socket.isConnected()) showChat(); else toast("Primero conecta otro teléfono."); });
         root.addView(text("Bluetooth: " + (adapter != null && adapter.isEnabled() ? "Activado" : "Desactivado"), 15, Color.DKGRAY, false));
@@ -168,7 +190,7 @@ public class MainActivity extends Activity {
                 else toast("Bluetooth ya está activado.");
             } catch (SecurityException e) { toast("Permiso Bluetooth necesario."); }
         });
-        root.addView(text("CampoChat funciona actualmente mediante conexión Bluetooth cercana. Wi-Fi Direct e internet todavía no están habilitados.", 13, Color.GRAY, false));
+        root.addView(text("Wi-Fi Direct conecta teléfonos cercanos sin internet ni router. Ambos deben tener Wi-Fi activado.", 13, Color.GRAY, false));
         root.addView(text("Apariencia", 20, Color.BLACK, true));
         root.addView(text("Diseño verde inspirado en WhatsApp", 15, Color.DKGRAY, false));
         button("Volver a chats", this::showHome);
@@ -189,6 +211,157 @@ public class MainActivity extends Activity {
         } else if (Build.VERSION.SDK_INT >= 23) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 41);
         }
+    }
+
+    private boolean hasWifiPermissions() {
+        if (Build.VERSION.SDK_INT >= 33)
+            return checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED;
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestWifiPermissions() {
+        if (Build.VERSION.SDK_INT >= 33)
+            requestPermissions(new String[]{Manifest.permission.NEARBY_WIFI_DEVICES}, 44);
+        else if (Build.VERSION.SDK_INT >= 23)
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 44);
+    }
+
+    private void registerWifiReceiver() {
+        if (wifiReceiverRegistered || wifiManager == null) return;
+        wifiReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                String action = intent.getAction();
+                if (WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(action)) {
+                    int state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1);
+                    setWifiStatus(state == WifiP2pManager.WIFI_P2P_STATE_ENABLED
+                            ? "Wi-Fi Direct está activado." : "Activa el Wi-Fi del teléfono.");
+                } else if (WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION.equals(action)) {
+                    if (hasWifiPermissions()) wifiManager.requestPeers(wifiChannel, peers -> showWifiPeers(peers));
+                } else if (WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(action)) {
+                    if (hasWifiPermissions()) wifiManager.requestConnectionInfo(wifiChannel, info -> onWifiConnectionInfo(info));
+                } else if (WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION.equals(action)) {
+                    setWifiStatus("Buscando teléfonos compatibles…");
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION);
+        f.addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION);
+        f.addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
+        f.addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(wifiReceiver, f, Context.RECEIVER_EXPORTED);
+        else registerReceiver(wifiReceiver, f);
+        wifiReceiverRegistered = true;
+    }
+
+    private void setWifiStatus(String value) {
+        runOnUiThread(() -> { if (wifiStatus != null) wifiStatus.setText(value); });
+    }
+
+    private void showWifiScreen(String subtitle) {
+        base(subtitle, true);
+        wifiStatus = text("Preparando Wi-Fi Direct…", 14, Color.DKGRAY, false);
+        root.addView(wifiStatus);
+        button("Buscar teléfonos", this::startWifiDiscovery);
+        button("Esperar conexión", this::prepareWifiWait);
+        root.addView(text("Teléfonos disponibles", 18, Color.BLACK, true));
+    }
+
+    private void startWifiDiscovery() {
+        if (wifiManager == null || wifiChannel == null) { toast("Este teléfono no admite Wi-Fi Direct."); return; }
+        if (!hasWifiPermissions()) { requestWifiPermissions(); return; }
+        showWifiScreen("Conectar por Wi-Fi Direct");
+        registerWifiReceiver();
+        try {
+            wifiManager.discoverPeers(wifiChannel, new WifiP2pManager.ActionListener() {
+                @Override public void onSuccess() { setWifiStatus("Buscando teléfonos cercanos…"); }
+                @Override public void onFailure(int reason) { setWifiStatus("No se pudo buscar. Revisa que el Wi-Fi esté activado."); }
+            });
+        } catch (SecurityException e) { toast("Permiso de dispositivos cercanos necesario."); }
+    }
+
+    private void prepareWifiWait() {
+        if (wifiManager == null || wifiChannel == null) { toast("Este teléfono no admite Wi-Fi Direct."); return; }
+        if (!hasWifiPermissions()) { requestWifiPermissions(); return; }
+        showWifiScreen("Esperando por Wi-Fi Direct");
+        registerWifiReceiver();
+        setWifiStatus("Deja esta pantalla abierta. El otro teléfono puede buscarte.");
+        try {
+            wifiManager.createGroup(wifiChannel, new WifiP2pManager.ActionListener() {
+                @Override public void onSuccess() { setWifiStatus("Grupo listo. Esperando que se conecte el otro teléfono…"); }
+                @Override public void onFailure(int reason) { setWifiStatus("No se pudo preparar la conexión. Intenta otra vez."); }
+            });
+        } catch (SecurityException e) { toast("Permiso de dispositivos cercanos necesario."); }
+    }
+
+    private void showWifiPeers(WifiP2pDeviceList peers) {
+        runOnUiThread(() -> {
+            if (root == null) return;
+            wifiPeers.clear();
+            wifiPeers.addAll(peers.getDeviceList());
+            for (WifiP2pDevice device : wifiPeers) {
+                Button b = new Button(this);
+                b.setAllCaps(false);
+                b.setText((device.deviceName == null || device.deviceName.isEmpty() ? "Teléfono cercano" : device.deviceName) + " · Conectar");
+                b.setOnClickListener(v -> connectWifiPeer(device));
+                root.addView(b);
+            }
+            if (wifiPeers.isEmpty()) setWifiStatus("Aún no aparecen teléfonos. En el otro activa Wi-Fi y pulsa «Esperar conexión».");
+        });
+    }
+
+    private void connectWifiPeer(WifiP2pDevice device) {
+        if (!hasWifiPermissions()) { requestWifiPermissions(); return; }
+        WifiP2pConfig config = new WifiP2pConfig();
+        config.deviceAddress = device.deviceAddress;
+        setWifiStatus("Solicitando conexión…");
+        try {
+            wifiManager.connect(wifiChannel, config, new WifiP2pManager.ActionListener() {
+                @Override public void onSuccess() { setWifiStatus("Solicitud enviada. Esperando confirmación…"); }
+                @Override public void onFailure(int reason) { setWifiStatus("No se pudo conectar. Intenta de nuevo."); }
+            });
+        } catch (SecurityException e) { toast("Permiso de dispositivos cercanos necesario."); }
+    }
+
+    private void onWifiConnectionInfo(WifiP2pInfo info) {
+        if (info == null || !info.groupFormed) return;
+        setWifiStatus("Teléfonos conectados por Wi-Fi Direct.");
+        if (info.isGroupOwner) {
+            new Thread(() -> {
+                try {
+                    wifiServer = new ServerSocket(8988);
+                    Socket s = wifiServer.accept();
+                    onWifiSocketConnected(s);
+                } catch (IOException e) { setWifiStatus("No se pudo abrir el chat Wi-Fi."); }
+            }).start();
+        } else {
+            new Thread(() -> {
+                try {
+                    Socket s = new Socket();
+                    s.connect(new InetSocketAddress(info.groupOwnerAddress, 8988), 15000);
+                    onWifiSocketConnected(s);
+                } catch (IOException e) { setWifiStatus("No se pudo completar el chat Wi-Fi. Vuelve a conectar."); }
+            }).start();
+        }
+    }
+
+    private void onWifiSocketConnected(Socket s) {
+        try {
+            wifiSocket = s;
+            wifiOutput = s.getOutputStream();
+            runOnUiThread(() -> { toast("¡Conectados por Wi-Fi Direct!"); showChat(); });
+            Thread readerThread = new Thread(() -> {
+                try {
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        final String message = line;
+                        runOnUiThread(() -> addMessage("Otro teléfono: " + message));
+                    }
+                } catch (IOException e) { runOnUiThread(() -> toast("La conexión Wi-Fi se cerró.")); }
+            });
+            readerThread.start();
+        } catch (IOException e) { setWifiStatus("No se pudo iniciar el chat Wi-Fi."); }
     }
 
     private void beginConnection() {
@@ -361,7 +534,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 41) {
+        if (requestCode == 44) {\n            boolean granted = grantResults.length > 0;\n            for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;\n            if (granted) startWifiDiscovery(); else toast("Se necesita permiso para usar Wi-Fi Direct.");\n        }\n        if (requestCode == 41) {
             boolean granted = grantResults.length > 0;
             for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;
             if (granted) beginConnection(); else toast("Se necesitan permisos para buscar teléfonos cercanos.");
@@ -377,6 +550,6 @@ public class MainActivity extends Activity {
         super.onDestroy();
         try { if (adapter != null && adapter.isDiscovering() && hasPermissions()) adapter.cancelDiscovery(); } catch (Exception ignored) {}
         try { if (receiverRegistered) unregisterReceiver(discoveryReceiver); } catch (Exception ignored) {}
-        try { if (socket != null) socket.close(); } catch (IOException ignored) {}
+        try { if (socket != null) socket.close(); } catch (IOException ignored) {}\n        try { if (wifiSocket != null) wifiSocket.close(); } catch (IOException ignored) {}\n        try { if (wifiServer != null) wifiServer.close(); } catch (IOException ignored) {}\n        try { if (wifiReceiverRegistered) unregisterReceiver(wifiReceiver); } catch (Exception ignored) {}
     }
 }
