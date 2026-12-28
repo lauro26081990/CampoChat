@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private Thread serverThread, readThread;
     private boolean receiverRegistered = false;
     private TextView status;
+    private boolean isHomeScreen = true;
     private final java.util.ArrayList<BluetoothDevice> found = new java.util.ArrayList<>();
 
     private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private void base(String subtitle) {
+    private void base(String subtitle, boolean showBack) {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(22, 24, 22, 18);
@@ -80,6 +81,8 @@ public class MainActivity extends Activity {
         root.addView(text("CampoChat", 28, green, true));
         TextView sub = text(subtitle, 14, Color.DKGRAY, false);
         sub.setPadding(0, 4, 0, 18); root.addView(sub);
+        isHomeScreen = !showBack;
+        if (showBack) button("← Regresar", this::showHome);
     }
 
     private void button(String label, Runnable action) {
@@ -91,7 +94,7 @@ public class MainActivity extends Activity {
     }
 
     private void showHome() {
-        base("Mensajería local entre teléfonos");
+        base("Mensajería local entre teléfonos", false);
         status = text("●  " + (socket == null ? "Sin teléfono conectado" : "Conectado"), 15,
                 socket == null ? Color.rgb(174,104,24) : green, true);
         status.setPadding(0, 8, 0, 20); root.addView(status);
@@ -145,7 +148,7 @@ public class MainActivity extends Activity {
     }
 
     private void showDevices() {
-        base("Teléfonos Bluetooth cercanos");
+        base("Teléfonos Bluetooth cercanos", true);
         status = text("Preparando búsqueda…", 14, Color.DKGRAY, false);
         root.addView(status);
         button("Volver a buscar", this::beginConnection);
@@ -231,7 +234,7 @@ public class MainActivity extends Activity {
     }
 
     private void showChat() {
-        base("Conversación Bluetooth");
+        base("Conversación Bluetooth", true);
         ScrollView scroll = new ScrollView(this);
         messages = new LinearLayout(this);
         messages.setOrientation(LinearLayout.VERTICAL);
@@ -258,7 +261,6 @@ public class MainActivity extends Activity {
                 input.setText("");
             } catch (IOException e) { toast("No se pudo enviar el mensaje."); }
         });
-        button("Volver al inicio", this::showHome);
     }
 
     private void addMessage(String value) {
@@ -280,6 +282,11 @@ public class MainActivity extends Activity {
             for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;
             if (granted) beginConnection(); else toast("Se necesitan permisos para buscar teléfonos cercanos.");
         }
+    }
+
+    @Override public void onBackPressed() {
+        if (!isHomeScreen) showHome();
+        else super.onBackPressed();
     }
 
     @Override protected void onDestroy() {
