@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
                 }
             });
             serverThread.start();
-        } catch (IOException | SecurityException e) { toast("No se pudo activar la conexión Bluetooth."); }
+        } catch (SecurityException e) { toast("No se pudo activar la conexión Bluetooth."); }
     }
 
     private void connectTo(BluetoothDevice device) {
