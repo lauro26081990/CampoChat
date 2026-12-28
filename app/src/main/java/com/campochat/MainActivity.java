@@ -203,13 +203,25 @@ public class MainActivity extends Activity {
             if (!receiverRegistered) {
                 IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_FOUND);
                 f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
-                if (Build.VERSION.SDK_INT >= 33) registerReceiver(discoveryReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(discoveryReceiver, f, Context.RECEIVER_EXPORTED);
                 else registerReceiver(discoveryReceiver, f);
                 receiverRegistered = true;
             }
             found.clear();
-            setStatus("Buscando teléfonos…");
-            adapter.startDiscovery();
+            setStatus("Revisando teléfonos vinculados y buscando cercanos…");
+            try {
+                for (BluetoothDevice paired : adapter.getBondedDevices()) {
+                    if (paired != null && !found.contains(paired)) {
+                        found.add(paired);
+                        String pairedName = "Teléfono vinculado";
+                        try { if (paired.getName() != null) pairedName = paired.getName(); } catch (SecurityException ignored) {}
+                        addDeviceButton(pairedName + " (vinculado)", paired);
+                    }
+                }
+            } catch (SecurityException ignored) {}
+            boolean started = adapter.startDiscovery();
+            if (started) setStatus("Buscando teléfonos cercanos. Mantén abierta esta pantalla…");
+            else setStatus("Android no inició la búsqueda. Apaga y enciende Bluetooth e inténtalo otra vez.");
         } catch (SecurityException e) { toast("Permite los permisos de dispositivos cercanos."); }
     }
 
