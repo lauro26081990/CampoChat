@@ -2,6 +2,11 @@ package com.campochat;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.SharedPreferences;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothServerSocket;
@@ -67,6 +72,11 @@ public class MainActivity extends Activity {
     private TextView wifiStatus;
     private static final int PICK_IMAGE = 501;
     private static final int PICK_FILE = 502;
+    private static final String PREFS = "campochat_history";
+    private static final String HISTORY_KEY = "messages";
+    private final java.util.ArrayList<String> history = new java.util.ArrayList<>();
+    private SharedPreferences prefs;
+    private boolean chatVisible = false;
 
     private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -93,6 +103,13 @@ public class MainActivity extends Activity {
             adapter = BluetoothAdapter.getDefaultAdapter();
         } catch (RuntimeException ignored) {
             adapter = null;
+        }
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String saved = prefs.getString(HISTORY_KEY, "");
+        if (!saved.isEmpty()) history.addAll(java.util.Arrays.asList(saved.split("\\n", -1)));
+        createNotificationChannel();
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 45);
         }
         // Wi-Fi Direct se inicializa solo cuando el usuario entra a Conexión.
         // Así evitamos bloquear o cerrar la pantalla principal durante el arranque.
@@ -167,6 +184,7 @@ public class MainActivity extends Activity {
     }
 
     private void showHome() {
+        chatVisible = false;
         base("Mensajes", false);
         TextView heading = text("Chats", 22, Color.rgb(30, 40, 36), true);
         heading.setPadding(2, 8, 2, 12);
@@ -181,14 +199,30 @@ public class MainActivity extends Activity {
         areaParams.setMargins(0, 4, 0, 12);
         root.addView(chatArea, areaParams);
 
-        TextView chatIcon = text("●", 38, Color.rgb(18, 140, 126), true);
-        chatArea.addView(chatIcon);
-        TextView emptyTitle = text("Tus conversaciones", 19, Color.rgb(35, 45, 40), true);
-        emptyTitle.setPadding(0, 12, 0, 6);
-        chatArea.addView(emptyTitle);
-        TextView empty = text("Cuando te conectes con otro teléfono, tus chats aparecerán aquí.", 14, Color.DKGRAY, false);
-        empty.setGravity(android.view.Gravity.CENTER);
-        chatArea.addView(empty);
+        if (history.isEmpty()) {
+            TextView chatIcon = text("●", 38, Color.rgb(18, 140, 126), true);
+            chatArea.addView(chatIcon);
+            TextView emptyTitle = text("Tus conversaciones", 19, Color.rgb(35, 45, 40), true);
+            emptyTitle.setPadding(0, 12, 0, 6);
+            chatArea.addView(emptyTitle);
+            TextView empty = text("Cuando te conectes con otro teléfono, tus chats aparecerán aquí.", 14, Color.DKGRAY, false);
+            empty.setGravity(android.view.Gravity.CENTER);
+            chatArea.addView(empty);
+        } else {
+            TextView savedChat = text("●  Conversación reciente", 17, Color.rgb(35, 45, 40), true);
+            savedChat.setPadding(12, 16, 12, 8);
+            savedChat.setBackgroundColor(Color.WHITE);
+            chatArea.addView(savedChat, new LinearLayout.LayoutParams(-1, -2));
+            TextView preview = text(history.get(history.size()-1), 13, Color.DKGRAY, false);
+            preview.setPadding(12, 0, 12, 14);
+            preview.setBackgroundColor(Color.WHITE);
+            chatArea.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+            Button open = new Button(this);
+            open.setText("Abrir conversación");
+            open.setAllCaps(false);
+            open.setOnClickListener(v -> showChat());
+            chatArea.addView(open);
+        }
 
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
@@ -533,6 +567,7 @@ public class MainActivity extends Activity {
     }
 
     private void showChat() {
+        chatVisible = true;
         base("● Conectados por Wi-Fi Direct / Bluetooth", true);
         ScrollView scroll = new ScrollView(this);
         messages = new LinearLayout(this);
@@ -542,6 +577,7 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(Color.rgb(244, 239, 230));
         scroll.addView(messages);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        for (String savedMessage : history) addBubble(savedMessage, false);
 
         LinearLayout composer = new LinearLayout(this);
         composer.setOrientation(LinearLayout.VERTICAL);
@@ -643,8 +679,15 @@ public class MainActivity extends Activity {
 
     private void handleIncoming(String payload) {
         try {
-            if (payload.startsWith("TXT:")) addMessage("Otro teléfono: " + payload.substring(4));
-            else if (payload.startsWith("STK:")) addStickerMessage(payload.substring(4), false);
+            if (payload.startsWith("TXT:")) {
+                String body = payload.substring(4);
+                addMessage("Otro teléfono: " + body);
+                notifyIncoming(body);
+            }
+            else if (payload.startsWith("STK:")) {
+                addStickerMessage(payload.substring(4), false);
+                notifyIncoming("Sticker recibido");
+            }
             else if (payload.startsWith("IMG:") || payload.startsWith("FILE:")) {
                 String[] parts = payload.split(":", 4);
                 if (parts.length == 4) {
@@ -697,6 +740,12 @@ public class MainActivity extends Activity {
     }
 
     private void addMessage(String value) {
+        history.add(value);
+        if (prefs != null) prefs.edit().putString(HISTORY_KEY, android.text.TextUtils.join("\\n", history)).apply();
+        if (messages != null) addBubble(value, true);
+    }
+
+    private void addBubble(String value, boolean scrollToEnd) {
         if (messages == null) return;
         TextView bubble = text(value, 15, Color.BLACK, false);
         boolean mine = value.startsWith("Tú:");
@@ -705,6 +754,36 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(0, 5, 0, 5);
         messages.addView(bubble, p);
+        if (scrollToEnd && messages.getParent() instanceof ScrollView) {
+            ScrollView parent = (ScrollView) messages.getParent();
+            parent.post(() -> parent.fullScroll(View.FOCUS_DOWN));
+        }
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel("campochat_messages", "Mensajes de CampoChat", NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription("Avisos de mensajes nuevos");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        }
+    }
+
+    private void notifyIncoming(String message) {
+        if (chatVisible) return;
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pending = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, "campochat_messages")
+                : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.sym_action_chat)
+                .setContentTitle("Nuevo mensaje en CampoChat")
+                .setContentText(message.length() > 90 ? message.substring(0, 87) + "..." : message)
+                .setAutoCancel(true).setContentIntent(pending);
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(1001, builder.build());
     }
 
     private void toast(String value) { Toast.makeText(this, value, Toast.LENGTH_LONG).show(); }
