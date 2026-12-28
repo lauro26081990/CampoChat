@@ -89,10 +89,31 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(13, 94, 66));
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        adapter = BluetoothAdapter.getDefaultAdapter();
-        wifiManager = (WifiP2pManager) getSystemService(Context.WIFI_P2P_SERVICE);
-        if (wifiManager != null) wifiChannel = wifiManager.initialize(this, getMainLooper(), null);
+        try {
+            adapter = BluetoothAdapter.getDefaultAdapter();
+        } catch (RuntimeException ignored) {
+            adapter = null;
+        }
+        // Wi-Fi Direct se inicializa solo cuando el usuario entra a Conexión.
+        // Así evitamos bloquear o cerrar la pantalla principal durante el arranque.
         showHome();
+    }
+
+    private boolean ensureWifiReady() {
+        try {
+            if (wifiManager == null) {
+                wifiManager = (WifiP2pManager) getSystemService(Context.WIFI_P2P_SERVICE);
+            }
+            if (wifiManager == null) return false;
+            if (wifiChannel == null) {
+                wifiChannel = wifiManager.initialize(this, getMainLooper(), null);
+            }
+            return wifiChannel != null;
+        } catch (RuntimeException e) {
+            wifiManager = null;
+            wifiChannel = null;
+            return false;
+        }
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
@@ -295,7 +316,7 @@ public class MainActivity extends Activity {
     }
 
     private void startWifiDiscovery() {
-        if (wifiManager == null || wifiChannel == null) { toast("Este teléfono no admite Wi-Fi Direct."); return; }
+        if (!ensureWifiReady()) { toast("No se pudo iniciar Wi-Fi Direct en este teléfono."); return; }
         if (!hasWifiPermissions()) { requestWifiPermissions(); return; }
         showWifiScreen("Conectar por Wi-Fi Direct");
         registerWifiReceiver();
@@ -308,7 +329,7 @@ public class MainActivity extends Activity {
     }
 
     private void prepareWifiWait() {
-        if (wifiManager == null || wifiChannel == null) { toast("Este teléfono no admite Wi-Fi Direct."); return; }
+        if (!ensureWifiReady()) { toast("No se pudo iniciar Wi-Fi Direct en este teléfono."); return; }
         if (!hasWifiPermissions()) { requestWifiPermissions(); return; }
         showWifiScreen("Esperando por Wi-Fi Direct");
         registerWifiReceiver();
